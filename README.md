@@ -32,6 +32,7 @@ Autobus či vlak systém tiež hlási ako „vo vozidle“. Ak to vadí, v Nasta
 a zapnite **„Sledovať iba keď je pripojené auto“**.
 
 ## Novinky vo verzii 2.0 (zostavenia 2.0.N)
+- **Výkaz chôdze aj za celý deň** – Štatistiky → Chôdza → Výkaz chôdze: prepínač *Pracovný čas / Celý deň*; celý deň = kroky z krokomera po dňoch (v chôdzach, mimo chôdzí, v pracovnom čase, km, čas, cieľ), tlač / PDF (`Reports.dayWalkHtml`) aj CSV.
 - **Oprava dĺžky kroku** – kalibrácia z GPS prijíma iba 55–95 cm/krok (GPS pri chôdzi trasu skracuje, stride padal na ~45 cm a km chôdze boli o ~40 % nižšie); `data/StrideFix.kt` raz po aktualizácii vráti nereálny krok na 75 cm a prepočíta chôdze s < 0,55 m/krok; v nastaveniach „Podľa výšky“ a „Prepočítať uložené chôdze“; Diagnostika zapisuje čítania krokomera.
 - **Celodenné kroky z krokomera** – `data/StepCounter.kt` číta `TYPE_STEP_COUNTER` (každých 15 min `StepWorker`, počas chôdze/jazdy priebežne), rozdiel pripíše do hodín (tabuľka `step_hours`, Room v8), synchronizuje na server (`POST /steps/sync`, `GET /steps`, databáza `backend/migrate_v10.sql`). Štatistiky, Prehľad, widgety, mesačné zhrnutie aj web berú za deň väčšie z (chôdze, krokomer); km mimo chôdzí = kroky × dĺžka kroku, tempo iba zo zaznamenaných chôdzí. Test `StepCounterTest`. Nastavenia: zapnutie, `stepReadMin` (interval `StepWorker`, ≥ 15 min), `stepLiveSec` (zápis počas chôdze/jazdy), `stepSyncMin` (odosielanie 1–1440 min; počas chôdze/jazdy zo služby presne v intervale, na pozadí pri behu `StepWorker`). Prehľad, widget Kroky a web Dashboard (karta Kroky dnes) ukazujú kroky dnes po hodinách a rozdelenie chôdze / mimo chôdzí.
 - **Chôdza ↔ jazda bez straty začiatku** – pri prechode sa body po konci jedného záznamu (nastupovanie a rozjazd, resp. odchod od auta) presunú do dočasného záznamu (`triggerSource = handover`) a nový záznam ich prevezme: jazda začne pri poslednom kroku chôdze, chôdza v čase a na mieste zaparkovania aj s krokmi od zastavenia (krokomer beží počas jazdy). `TrackingService.makeHandover / takeOver`.
@@ -89,7 +90,7 @@ a zapnite **„Sledovať iba keď je pripojené auto“**.
 - **Cestovné náhrady** – sadzba €/km pri vozidle, výkaz za služobné jazdy (základná náhrada + PHL), tlač/PDF a CSV.
 - **Časté trasy** – opakované cesty, priemerný/najrýchlejší čas, najlepšia hodina odchodu.
 - **Tlačidlá v rýchlej lište** (Jazda, Chôdza), **parkovací lístok** s upozornením 10 min pred koncom.
-- **Kalendár aktivity, rekordy a série krokov**, **pracovný výkaz chôdze**, **mesačné zhrnutie** (notifikácia).
+- **Kalendár aktivity, rekordy a série krokov**, **výkaz chôdze (pracovný čas / celý deň)**, **mesačné zhrnutie** (notifikácia).
 - **Offline mapy** – uloženie oblasti, režim offline, limit veľkosti.
 - Databáza: `backend/migrate_v6.sql` (sadzba `rate_per_km`, tabuľka `CarTracking_vehicle_shares`).
 
