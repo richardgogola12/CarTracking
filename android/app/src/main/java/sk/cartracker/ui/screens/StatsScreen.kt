@@ -340,26 +340,42 @@ fun StatsScreen(onNavigate: (String) -> Unit = {}) {
         }
         if (!walkMode) RecordsCard(all.filter { vehicleFilter.isEmpty() || it.vehicleUuid == vehicleFilter }, false, s)
 
-        if (walkMode) {
+        if (walkMode && wd != null) {
             val work = remember(all, r, s) { workWalking(all, s, r.from, r.to) }
-            SectionCard("Pracovný výkaz chôdze") {
+            // výkaz za pracovný čas alebo za celý deň (krokomer celý deň + zaznamenané chôdze)
+            var fullDay by rememberSaveable { mutableStateOf(false) }
+            val walkSteps = remember(all, r) { all.filter { it.isWalk && it.startedAt in r.from until r.to }
+                .groupBy { sk.cartracker.data.StepCounter.dayStart(it.startedAt) }.mapValues { (_, l) -> l.sumOf { it.steps } } }
+            val dayRows = remember(wd) { wd.days.filter { it.steps > 0 } }
+            SectionCard("Výkaz chôdze") {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val hours = "%02d:%02d–%02d:%02d".format(s.workFromMin / 60, s.workFromMin % 60, s.workToMin / 60, s.workToMin % 60)
-                    Text("Chôdza v pracovnom čase ($hours, dni podľa Nastavenia → Chôdza) za „${r.title}“.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(Modifier.fillMaxWidth()) {
-                        StatBox("Kroky", String.format(Locale("sk"), "%,d", work.sumOf { it.steps }), Modifier.weight(1f))
-                        StatBox("Vzdialenosť", formatDistance(work.sumOf { it.distanceM }), Modifier.weight(1f))
-                        StatBox("Dní", "${work.size}", Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.FilterChip(selected = !fullDay, onClick = { fullDay = false }, label = { Text("Pracovný čas") })
+                        androidx.compose.material3.FilterChip(selected = fullDay, onClick = { fullDay = true }, label = { Text("Celý deň") })
                     }
-                    if (work.isNotEmpty()) StatBox("Priemer na pracovný deň", String.format(Locale("sk"), "%,d krokov · %s",
-                        work.sumOf { it.steps } / work.size, formatDistance(work.sumOf { it.distanceM } / work.size)), Modifier.fillMaxWidth())
-                    Button(enabled = work.isNotEmpty() && activity != null, modifier = Modifier.fillMaxWidth(), onClick = {
-                        val html = Reports.workWalkHtml(work, r.title, c.session.user()?.name ?: "", s)
-                        activity?.let { Reports.printHtml(it, "Výkaz chôdze ${r.title}", html = html) }
-                    }) { Icon(Icons.Filled.Print, null); Spacer(Modifier.size(8.dp)); Text("Výkaz – tlač / PDF") }
-                    OutlinedButton(enabled = work.isNotEmpty(), modifier = Modifier.fillMaxWidth(), onClick = {
-                        Reports.shareFile(ctx, "vykaz-chodze-${r.title.replace(' ', '-')}.csv", Reports.workWalkCsv(work), "text/csv")
+                    val hours = "%02d:%02d–%02d:%02d".format(s.workFromMin / 60, s.workFromMin % 60, s.workToMin / 60, s.workToMin % 60)
+                    Text(if (fullDay) "Všetky kroky za celý deň (krokomer telefónu + zaznamenané chôdze) za „${r.title}“ – po dňoch, aj s krokmi v pracovnom čase a mimo chôdzí."
+                        else "Chôdza v pracovnom čase ($hours, dni podľa Nastavenia → Chôdza) za „${r.title}“.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    val steps = if (fullDay) dayRows.sumOf { it.steps } else work.sumOf { it.steps }
+                    val dist = if (fullDay) dayRows.sumOf { it.meters } else work.sumOf { it.distanceM }
+                    val nDays = if (fullDay) dayRows.size else work.size
+                    Row(Modifier.fillMaxWidth()) {
+                        StatBox("Kroky", String.format(Locale("sk"), "%,d", steps), Modifier.weight(1f))
+                        StatBox("Vzdialenosť", formatDistance(dist), Modifier.weight(1f))
+                        StatBox("Dní", "$nDays", Modifier.weight(1f))
+                    }
+                    if (nDays > 0) StatBox(if (fullDay) "Priemer na deň" else "Priemer na pracovný deň", String.format(Locale("sk"), "%,d krokov · %s",
+                        steps / nDays, formatDistance(dist / nDays)), Modifier.fillMaxWidth())
+                    val title = if (fullDay) "Výkaz chôdze celý deň ${r.title}" else "Výkaz chôdze ${r.title}"
+                    Button(enabled = nDays > 0 && activity != null, modifier = Modifier.fillMaxWidth(), onClick = {
+                        val name = c.session.user()?.name ?: ""
+                        val html = if (fullDay) Reports.dayWalkHtml(dayRows, walkSteps, r.title, name, s) else Reports.workWalkHtml(work, r.title, name, s)
+                        activity?.let { Reports.printHtml(it, title, html = html) }
+                    }) { Icon(Icons.Filled.Print, null); Spacer(Modifier.size(8.dp)); Text(if (fullDay) "Celý deň – tlač / PDF" else "Pracovný čas – tlač / PDF") }
+                    OutlinedButton(enabled = nDays > 0, modifier = Modifier.fillMaxWidth(), onClick = {
+                        val f = (if (fullDay) "vykaz-chodze-cely-den-" else "vykaz-chodze-") + r.title.replace(' ', '-') + ".csv"
+                        Reports.shareFile(ctx, f, if (fullDay) Reports.dayWalkCsv(dayRows, walkSteps) else Reports.workWalkCsv(work), "text/csv")
                     }) { Icon(Icons.Filled.TableChart, null); Spacer(Modifier.size(8.dp)); Text("Export do Excelu (CSV)") }
                 }
             }

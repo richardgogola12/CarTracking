@@ -252,6 +252,53 @@ Chôdza mimo pracovného času sa nezapočítava; záznam presahujúci pracovný
 </body></html>"""
     }
 
+    /**
+     * Výkaz chôdze za celý deň: kroky z krokomera telefónu (celý deň, aj mimo zaznamenaných chôdzí),
+     * z toho v zaznamenaných chôdzach a v pracovnom čase, vzdialenosť a čas chôdze.
+     */
+    fun dayWalkHtml(days: List<sk.cartracker.data.WalkAnalytics.Day>, walkSteps: Map<Long, Int>, period: String, name: String, s: AppSettings): String {
+        val body = StringBuilder()
+        val n = { v: Int -> String.format(sk, "%,d", v) }
+        days.forEach { d ->
+            val ws = walkSteps[d.start] ?: 0
+            body.append("<tr><td>${formatDay(d.start)}</td><td class='r'><b>${n(d.steps)}</b></td><td class='r'>${n(minOf(ws, d.steps))}</td>")
+                .append("<td class='r'>${n((d.steps - ws).coerceAtLeast(0))}</td><td class='r'>${n(d.workSteps)}</td>")
+                .append("<td class='r'>${String.format(sk, "%.2f", d.meters / 1000)}</td><td class='r'>${if (d.ms > 0) formatDuration(d.ms) else ""}</td>")
+                .append("<td class='c'>${d.walks}</td><td class='c'>${if (d.goalMet) "✓" else ""}</td></tr>\n")
+        }
+        val steps = days.sumOf { it.steps }
+        val ws = days.sumOf { minOf(walkSteps[it.start] ?: 0, it.steps) }
+        val active = days.count { it.steps > 0 }.coerceAtLeast(1)
+        val hours = "%02d:%02d–%02d:%02d".format(s.workFromMin / 60, s.workFromMin % 60, s.workToMin / 60, s.workToMin % 60)
+        return """<!doctype html><html lang="sk"><head><meta charset="utf-8"><title>Výkaz chôdze (celý deň) – ${esc(period)}</title><style>$CSS</style></head><body>
+<h1>Výkaz chôdze – celý deň</h1>
+<div class="meta"><div><b>Obdobie:</b> ${esc(period)}</div><div><b>Meno:</b> ${esc(name)}</div><div><b>Denný cieľ:</b> ${n(s.dailyStepGoal)} krokov</div><div><b>Pracovný čas:</b> $hours</div></div>
+<table><thead><tr><th>Deň</th><th>Kroky spolu</th><th>V chôdzach</th><th>Mimo chôdzí</th><th>V prac. čase</th><th>km</th><th>Čas chôdze</th><th>Chôdzí</th><th>Cieľ</th></tr></thead>
+<tbody>$body</tbody>
+<tfoot><tr><td>Spolu (${days.size} dní)</td><td class='r'>${n(steps)}</td><td class='r'>${n(ws)}</td><td class='r'>${n((steps - ws).coerceAtLeast(0))}</td>
+<td class='r'>${n(days.sumOf { it.workSteps })}</td><td class='r'>${String.format(sk, "%.2f", days.sumOf { it.meters } / 1000)}</td>
+<td class='r'>${formatDuration(days.sumOf { it.ms })}</td><td class='c'>${days.sumOf { it.walks }}</td><td class='c'>${days.count { it.goalMet }}×</td></tr></tfoot></table>
+<div class="sum">
+ <div class="box"><div>Priemer krokov / aktívny deň</div><b>${n(steps / active)}</b></div>
+ <div class="box"><div>Priemer km / aktívny deň</div><b>${String.format(sk, "%.2f", days.sumOf { it.meters } / 1000 / active)}</b></div>
+ <div class="box"><div>Cieľ splnený</div><b>${days.count { it.goalMet }} z ${days.size} dní</b></div>
+</div>
+<div class="foot">Vygenerované aplikáciou Trasník ${esc(formatDateTime(System.currentTimeMillis()))}. Kroky spolu = krokomer telefónu za celý deň (alebo zaznamenané chôdze, ak ich je viac);
+vzdialenosť = zaznamenané chôdze + kroky mimo nich × dĺžka kroku (${s.strideCm} cm). Čas chôdze iba zo zaznamenaných chôdzí.</div>
+</body></html>"""
+    }
+
+    fun dayWalkCsv(days: List<sk.cartracker.data.WalkAnalytics.Day>, walkSteps: Map<Long, Int>): String {
+        val sb = StringBuilder("\uFEFF")
+        sb.append("Dátum;Kroky spolu;V chôdzach;Mimo chôdzí;V pracovnom čase;km;Čas chôdze (min);Chôdzí;Cieľ splnený\r\n")
+        days.forEach { d ->
+            val ws = minOf(walkSteps[d.start] ?: 0, d.steps)
+            sb.append(listOf(formatDate(d.start), d.steps.toString(), ws.toString(), (d.steps - ws).toString(), d.workSteps.toString(),
+                String.format(sk, "%.2f", d.meters / 1000), (d.ms / 60_000).toString(), d.walks.toString(), if (d.goalMet) "áno" else "nie").joinToString(";")).append("\r\n")
+        }
+        return sb.toString()
+    }
+
     fun workWalkCsv(days: List<sk.cartracker.ui.screens.WorkDay>): String {
         val sb = StringBuilder("﻿")
         sb.append("Dátum;Kroky;km;Čas chôdze (min);Záznamov\r\n")
