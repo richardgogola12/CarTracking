@@ -35,6 +35,16 @@ class SessionStore(context: Context) {
             .apply()
     }
 
+    // ---- spoločné prihlásenie (PKCE overovač čaká, kým sa používateľ vráti z prehliadača) ----
+    fun saveSsoVerifier(v: String) {
+        prefs.edit().putString("sso_verifier", KeystoreCrypto.encrypt(SESSION_KEY, v)).apply()
+    }
+    fun takeSsoVerifier(): String? {
+        val v = prefs.getString("sso_verifier", null)?.let { KeystoreCrypto.decrypt(SESSION_KEY, it) }
+        prefs.edit().remove("sso_verifier").apply()
+        return v
+    }
+
     fun saveToken(token: String) {
         prefs.edit().putString("token", KeystoreCrypto.encrypt(SESSION_KEY, token)).apply()
     }
