@@ -39,6 +39,35 @@ class AuthRepository(
         session.save(r.token, SessionStore.User(r.user.id, r.user.name, r.user.email))
     }
 
+    /** Je na serveri zapnuté spoločné prihlásenie? Vráti adresu prihlásenia alebo null. */
+    suspend fun ssoLoginUrl(): String? = withContext(Dispatchers.IO) {
+        runCatching { api.get().ssoConfig() }.getOrNull()?.takeIf { it.enabled == true }?.loginUrl
+    }
+
+    /** Otvorí spoločné prihlásenie v prehliadači; návrat príde ako trasnik://sso?code=… */
+    fun startSso(activity: android.app.Activity, loginUrl: String) {
+        val verifier = android.util.Base64.encodeToString(ByteArray(48).also { java.security.SecureRandom().nextBytes(it) },
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
+        val challenge = android.util.Base64.encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray()),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
+        session.saveSsoVerifier(verifier)
+        val uri = android.net.Uri.parse(loginUrl).buildUpon()
+            .appendQueryParameter("target", "app")
+            .appendQueryParameter("challenge", challenge)
+            .appendQueryParameter("device", android.os.Build.MODEL)
+            .build()
+        activity.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri))
+    }
+
+    /** Dokončí spoločné prihlásenie – kód z prehliadača vymení za token. */
+    suspend fun finishSso(code: String): Result<Unit> {
+        val verifier = session.takeSsoVerifier() ?: return Result.failure(Exception("Prihlásenie vypršalo, skúste to znova."))
+        return call {
+            val r = api.get().ssoExchange(sk.cartracker.data.remote.SsoExchangeRequest(code, verifier))
+            session.save(r.token, SessionStore.User(r.user.id, r.user.name, r.user.email))
+        }
+    }
+
     /** Prihlásenie odtlačkom – token z biometrického úložiska overíme na serveri. */
     suspend fun loginWithToken(token: String): Result<Unit> {
         session.saveToken(token)

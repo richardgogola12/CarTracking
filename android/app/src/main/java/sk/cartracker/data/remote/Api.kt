@@ -26,6 +26,9 @@ data class AuthRequest(val email: String, val password: String, val name: String
 data class UserDto(val id: Int, val name: String, val email: String)
 data class AuthResponse(val token: String, val user: UserDto)
 data class MeResponse(val user: UserDto)
+/** Spoločné prihlásenie (SSO): jednorazový kód + PKCE overovač → token Trasníka. */
+data class SsoExchangeRequest(val code: String, val codeVerifier: String, val deviceName: String = Build.MODEL)
+data class SsoConfig(val enabled: Boolean?, val loginUrl: String?, val logoutUrl: String?)
 data class PointDto(
     val ts: Long, val lat: Double, val lng: Double,
     val speedKmh: Float?, val accuracyM: Float?, val bearing: Float?, val altitudeM: Double?,
@@ -114,6 +117,8 @@ interface ApiService {
     @POST("register") suspend fun register(@Body body: AuthRequest): AuthResponse
     @POST("login") suspend fun login(@Body body: AuthRequest): AuthResponse
     @POST("logout") suspend fun logout(): OkResponse
+    @GET("sso/config") suspend fun ssoConfig(): SsoConfig
+    @POST("sso/exchange") suspend fun ssoExchange(@Body body: SsoExchangeRequest): AuthResponse
     @POST("pair/info") suspend fun pairInfo(@Body body: PairRequest): PairInfo
     @POST("pair/approve") suspend fun pairApprove(@Body body: PairRequest): PairInfo
     @GET("me") suspend fun me(): MeResponse

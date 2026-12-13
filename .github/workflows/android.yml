@@ -71,6 +71,15 @@ jobs:
           body: Obrázky widgetov vykreslené automatickým testom (Robolectric) pri poslednom zostavení – na kontrolu dizajnu.
           files: android/app/build/widget-previews/*.png
 
+      # Balík servera (api + web) pre updater na serveri – api/admin.php
+      - name: Zbaliť server
+        if: github.event_name != 'pull_request'
+        working-directory: backend
+        run: |
+          V="2.0.${{ github.run_number }}"
+          echo "{\"version\":\"$V\",\"commit\":\"${GITHUB_SHA::7}\"}" > version.json
+          zip -qr "../android/app/build/outputs/apk/release/Trasnik-server-v$V.zip" . -x 'api/config.php' 'tests/*' 'backups/*'
+
       # Release = APK stiahnuteľné priamo do telefónu (bez prihlásenia a rozbaľovania zip)
       - name: Publish release
         if: github.event_name != 'pull_request'
@@ -79,4 +88,6 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Trasník build ${{ github.run_number }}
           body: Automaticky zostavené APK (podpísané pevným kľúčom – inštaluje sa ako aktualizácia) z commitu ${{ github.sha }}.
-          files: android/app/build/outputs/apk/release/Trasnik-${{ github.run_number }}.apk
+          files: |
+            android/app/build/outputs/apk/release/Trasnik-${{ github.run_number }}.apk
+            android/app/build/outputs/apk/release/Trasnik-server-v2.0.${{ github.run_number }}.zip

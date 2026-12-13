@@ -133,9 +133,35 @@ async function pollPairing() {
 }
 $("apiUrl").addEventListener("change", () => { const v = $("apiUrl").value.trim(); if (v) { S.api = v; startPairing(); } });
 
+// ---- Spoločné prihlásenie (SSO) ----
+const SSO = { cfg: null };
+async function loadSso() {
+  try { SSO.cfg = await api("sso/config"); } catch { SSO.cfg = null; }
+  const on = !!(SSO.cfg && SSO.cfg.enabled);
+  $("ssoBox").classList.toggle("d-none", !on);
+  if (on) $("ssoBtn").href = SSO.cfg.login_url + "?target=web";
+}
+/** Návrat zo SSO: #sso_code=… sa vymení za token Trasníka. */
+async function ssoReturn() {
+  const m = location.hash.match(/sso_code=([a-f0-9]{64})/);
+  if (!m) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  try {
+    const r = await api("sso/exchange", { method: "POST", body: JSON.stringify({ code: m[1], device_name: "Web (SSO)" }) });
+    S.token = r.token; S.user = r.user;
+    LS.set("ct_api", S.api); LS.set("ct_token", r.token, true); LS.set("ct_user", JSON.stringify(r.user), true); LS.set("ct_sso", "1", true);
+    return true;
+  } catch (e) {
+    $("loginErr").textContent = e.message; $("loginErr").classList.remove("d-none");
+    return false;
+  }
+}
+
 function logout() {
-  if (S.token) fetch((S.api.endsWith("/") ? S.api : S.api + "/") + "logout", { method: "POST", headers: { Authorization: "Bearer " + S.token } }).catch(() => {});
-  S.token = null; LS.del("ct_token"); LS.del("ct_user");
+  const viaSso = LS.get("ct_sso", "") === "1" && SSO.cfg && SSO.cfg.enabled;
+  if (S.token) fetch((S.api.endsWith("/") ? S.api : S.api + "/") + "logout", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + S.token } }).catch(() => {});
+  S.token = null; LS.del("ct_token"); LS.del("ct_user"); LS.del("ct_sso");
+  if (viaSso) { location.href = SSO.cfg.logout_url; return; }
   $("app").classList.add("d-none"); $("login").classList.remove("d-none");
   startPairing();
 }
@@ -1496,4 +1522,9 @@ async function start() {
   loading(false);
   route();
 }
-if (S.token) start(); else { $("login").classList.remove("d-none"); startPairing(); }
+(async () => {
+  const ssoP = loadSso();
+  if (await ssoReturn()) { start(); toast("Prihlásené cez spoločné prihlásenie ✓"); return; }
+  if (S.token) start(); else { $("login").classList.remove("d-none"); startPairing(); }
+  await ssoP;
+})();
