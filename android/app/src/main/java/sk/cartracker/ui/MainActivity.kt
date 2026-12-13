@@ -61,8 +61,6 @@ class MainActivity : FragmentActivity() {
         val showUpdate = kotlinx.coroutines.flow.MutableStateFlow(false)
         /** Odkaz trasnik://pair?… z QR kódu na webe – potvrdí sa po odomknutí. */
         val pendingPair = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
-        /** Kód zo spoločného prihlásenia (trasnik://sso?code=…) – vymení sa za token na prihlasovacej obrazovke. */
-        val pendingSso = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
         private const val SC = "sk.cartracker.shortcut."
     }
 
@@ -74,10 +72,6 @@ class MainActivity : FragmentActivity() {
     /** Skratky na ikone aplikácie: Začať jazdu / chôdzu, Kde je auto, Tankovanie. */
     private fun handleShortcut(i: android.content.Intent?) {
         val a = i?.action ?: return
-        if (a == android.content.Intent.ACTION_VIEW && i.data?.scheme == "trasnik" && i.data?.host == "sso") {
-            i.data?.getQueryParameter("code")?.let { pendingSso.value = it }
-            return
-        }
         if (a == android.content.Intent.ACTION_VIEW && i.data?.scheme == "trasnik") {
             if (!container.session.isLoggedIn) android.widget.Toast.makeText(this, "Najprv sa prihláste v aplikácii", android.widget.Toast.LENGTH_LONG).show()
             else pendingPair.value = i.dataString

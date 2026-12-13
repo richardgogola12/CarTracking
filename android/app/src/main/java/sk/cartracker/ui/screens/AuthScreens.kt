@@ -92,24 +92,7 @@ fun LoginScreen(onLoggedIn: () -> Unit, onRegister: () -> Unit) {
             onError = { msg, _ -> error = msg })
     }
 
-    // Spoločné prihlásenie (SSO) – tlačidlo sa ukáže, ak ho server podporuje
-    var ssoUrl by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { ssoUrl = c.auth.ssoLoginUrl() }
-    val ssoCode by sk.cartracker.ui.MainActivity.pendingSso.collectAsStateWithLifecycle()
-    LaunchedEffect(ssoCode) {
-        val code = ssoCode ?: return@LaunchedEffect
-        sk.cartracker.ui.MainActivity.pendingSso.value = null
-        loading = true; error = null
-        c.auth.finishSso(code)
-            .onSuccess {
-                if (BiometricAuth.isAvailable(ctx) && !c.session.hasBiometricToken()) offerBiometric = true
-                else onLoggedIn()
-            }
-            .onFailure { error = it.message }
-        loading = false
-    }
-
-    LaunchedEffect(Unit) { if (bioReady && sk.cartracker.ui.MainActivity.pendingSso.value == null) biometricLogin() }
+    LaunchedEffect(Unit) { if (bioReady) biometricLogin() }
 
     Column(
         Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
@@ -118,14 +101,6 @@ fun LoginScreen(onLoggedIn: () -> Unit, onRegister: () -> Unit) {
     ) {
         Spacer(Modifier.height(32.dp))
         AuthHeader("Prihlásenie")
-        ssoUrl?.let { url ->
-            Button(
-                onClick = { activity?.let { c.auth.startSso(it, url) } },
-                enabled = !loading,
-                modifier = Modifier.fillMaxWidth().height(52.dp),
-            ) { Icon(Icons.Filled.Fingerprint, null); Spacer(Modifier.size(8.dp)); Text("Spoločné prihlásenie") }
-            Text("alebo e-mailom a heslom", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
         OutlinedTextField(email, { email = it }, label = { Text("E-mail") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth())
         PasswordField(password, { password = it }, "Heslo")

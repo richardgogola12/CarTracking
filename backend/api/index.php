@@ -26,9 +26,6 @@ declare(strict_types=1);
  *  GET    /backup/status                     (Bearer)            -> {trips, vehicles, shared_vehicles, items, settings}
  *  POST   /trips/points {uuids:[...]}        (Bearer, max 50)    -> {points:{uuid:[...]}}   (obnova na novom telefóne)
  *
- *  GET    /sso/config                        -> {enabled, login_url, logout_url}   (spoločné prihlásenie)
- *  POST   /sso/exchange {code, code_verifier?, device_name?} -> {token,user}  (kód zo sso_web.php)
- *
  *  Webový prehľad (priečinok web/) používa tie isté adresy.
  */
 
@@ -189,30 +186,6 @@ if ($base !== '' && str_starts_with($path, $base)) $path = substr($path, strlen(
 $path = '/' . trim(preg_replace('#^/index\.php#', '', $path), '/');
 
 $pdo = db($config);
-
-// ---------- Spoločné prihlásenie (SSO) ----------
-require_once __DIR__ . '/lib/sso.php';
-if ($method === 'GET' && $path === '/sso/config') {
-    $sso = ct_sso_cfg($config);
-    if (!$sso) respond(200, ['enabled' => false]);
-    $apiDir = rtrim(str_replace('\\', '/', dirname($script)), '/');
-    $web = ct_sso_base_url() . ct_sso_web_path($sso, $apiDir);
-    respond(200, [
-        'enabled'    => true,
-        'login_url'  => ct_sso_base_url() . $apiDir . '/sso_web.php',
-        'logout_url' => rtrim((string)$sso['auth_url'], '/') . '/logout.php?' . http_build_query(['client_id' => $sso['client_id'], 'return' => $web]),
-    ]);
-}
-if ($method === 'POST' && $path === '/sso/exchange') {
-    if (!ct_sso_cfg($config)) fail(404, 'Spoločné prihlásenie nie je zapnuté');
-    $b = body();
-    if (tooManyAttempts($pdo, 'pair', '')) fail(429, 'Príliš veľa pokusov. Skúste to neskôr.');
-    $r = ct_sso_redeem($pdo, strtolower((string)($b['code'] ?? '')), (string)($b['code_verifier'] ?? ''));
-    if (!$r) { recordAttempt($pdo, 'pair', ''); fail(401, 'Prihlasovací kód je neplatný alebo vypršal. Skúste to znova.'); }
-    [$user, $device] = $r;
-    $token = issueToken($pdo, (int)$user['id'], (string)($b['device_name'] ?? '') ?: $device, $config['token_days']);
-    respond(200, ['token' => $token, 'user' => publicUser($user)]);
-}
 
 // POST /register
 if ($method === 'POST' && $path === '/register') {

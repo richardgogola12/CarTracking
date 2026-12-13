@@ -76,13 +76,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="trasnik" android:host="pair" />
             </intent-filter>
-            <!-- Návrat zo spoločného prihlásenia (SSO): trasnik://sso?code=… -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="trasnik" android:host="sso" />
-            </intent-filter>
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
